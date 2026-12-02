@@ -1,22 +1,17 @@
 object day1 extends Day:
   useExample = false
 
-  def partOne(lines: IndexedSeq[String]): Long =
+  def sortedIDs(lines: IndexedSeq[String]) = 
     lines.map(_.toInt)
       .groupBy(x => x)
       .toVector
       .sortBy((_, v) => v.size)
-      .takeRight(3)
       .map((k, _) => k)
-      .product
+
+  def partOne(lines: IndexedSeq[String]): Long =
+      sortedIDs(lines).takeRight(3).product
 
   def partTwo(lines: IndexedSeq[String]): Long =
-    lines.map(_.toInt)
-      .groupBy(x => x)
-      .toVector
-      .sortBy((_, v) => v.size)
-      .take(3)
-      .map((k, _) => k)
-      .product
+      sortedIDs(lines).take(3).product
 
 end day1
