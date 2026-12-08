@@ -1,5 +1,3 @@
-import scala.collection.mutable.Set as MutSet
-
 object day3 extends Day:
 
   useExample = false
