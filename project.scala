@@ -16,11 +16,11 @@ trait Day:
         println(s"${path.toString} does not exist")
         sys.exit(-1)
 
-  def partOne: Long | BigInt = partOne(if useExample then example1 else input)
-  def partTwo: Long | BigInt = partTwo(if useExample then example2 else input)
+  def partOne: Any = partOne(if useExample then example1 else input)
+  def partTwo: Any = partTwo(if useExample then example2 else input)
 
-  def partOne(lines: IndexedSeq[String]): Long | BigInt
-  def partTwo(lines: IndexedSeq[String]): Long | BigInt
+  def partOne(lines: IndexedSeq[String]): Any
+  def partTwo(lines: IndexedSeq[String]): Any
 
   lazy val input: IndexedSeq[String] =
     readLines(os.pwd / toString / "input.txt")
