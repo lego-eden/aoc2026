@@ -1,6 +1,6 @@
 //> using scala 3.10
 //> using dep com.lihaoyi::os-lib::0.11.10
-//> using dep org.ojalgo:ojalgo:58.0.0
+//> using dep org.ojalgo:ojalgo:58.2.0
 //> using options -deprecation -Wall
 
 import java.nio.file.NoSuchFileException
