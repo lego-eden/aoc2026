@@ -135,64 +135,75 @@ object day9 extends Day:
 
     def solveHelper(start: (r: Int, c: Int)): Option[Grid] =
       var pos: (r: Int, c: Int) = start
+      var pathLength = 1
       val startConns = grid.possibleConns(start)
-      val dirStack = Stack(Seq(startConns(0)))
-      val dirGrid: Array[Array[Option[Vec]]] = Array.fill(grid.size, grid.head.size)(None)
-      dirGrid(start.r)(start.c) = Some(-startConns(1))
+      pos += startConns(0)
+      val initialPosPossibleConns = grid.possibleConns(pos).filter(pos + _ != start)
+      val dirGrid: Array[Array[Option[(Vec, Seq[Vec])]]] = Array.fill(grid.size, grid.head.size)(None)
+      val unobstructed = grid.unobstructed
+      dirGrid(pos.r)(pos.c) = Some((startConns(0), initialPosPossibleConns))
 
       def posDir = dirGrid(pos.r)(pos.c)
       def backtrack(): Unit =
-        val dir = posDir.get
+        val dir = posDir.get(0)
         dirGrid(pos.r)(pos.c) = None
         pos -= dir
-        dirStack.pop(): Unit
+        pathLength -= 1
 
-      def printDirGrid(): Unit =
+      def printDirGrid(rev: Boolean = false): Unit =
         val dirMap = Map(
           up    -> '^',
           down  -> 'v',
           left  -> '<',
           right -> '>',
         )
-        for row <- dirGrid do
-          for cell <- row do
-            cell match
-              case Some(dir) => print(dirMap(dir))
-              case None => print(' ')
-          println()
+        // for row <- dirGrid do
+        //   for cell <- row do
+        //     cell match
+        //       case Some((dir, _)) => print(dirMap(if rev then -dir else dir))
+        //       case None => print(' ')
+        //   println()
+        println(dirGrid.map(
+          _.map {
+            case Some(dir, _) => dirMap.apply(if rev then -dir else dir)
+            case None => ' '
+          }.mkString
+        ).mkString("\n"))
 
-      println(s"unobstructed=$unobstructed")
       var loop = true
       while loop do
-        println(s"\npos=$pos, dirStack=$dirStack")
+        assert(posDir.nonEmpty)
+        println(s"\npos=$pos")
         printDirGrid()
-        dirStack.pop() match
-          case Seq(dir, rest*) =>
+        posDir.get match
+          case (backtrackDir, Seq(dir, rest*)) =>
             println(s"going direction $dir; rest=$rest")
-            dirStack.push(rest)
+            dirGrid(pos.r)(pos.c) = Some((backtrackDir, rest))
             pos += dir
+            pathLength += 1
             posDir match
               // we have been here before, must be either done or backtrack
-              case Some(_) if pos == start =>
+              case _ if pos == start && pathLength == unobstructed =>
                 println(s"reached the end!")
                 loop = false
               case Some(_) =>
-                println(s"already been here, but this is not a complete loop, backtracking...")
+                println(s"already been here, backtracking...")
                 backtrack()
               case None => // a new tile we have not visited
-                dirGrid(pos.r)(pos.c) = Some(dir)
                 val possibleConns = grid.possibleConns(pos).filter((dr, dc) =>
                   dirGrid(pos.r+dr)(pos.c+dc).isEmpty
                 )
-                println(s"arrived at a new tile $pos, pushing $possibleConns")
-                dirStack.push(possibleConns)
-          case Seq() =>
+                dirGrid(pos.r)(pos.c) = Some((dir, possibleConns))
+                println(s"arrived at a new tile $pos, assigning $possibleConns")
+          case (_, Seq()) =>
             // no more directions to explore, backtrack
             println(s"no more directions to try, backtracking...")
             backtrack()
       end while
+      dirGrid(start.r)(start.c) = Some((-startConns(1), Seq.empty))
 
-      printDirGrid()
+      println()
+      printDirGrid(rev=true)
 
       // now we have all the directions, make the final board
       val finalGrid: Array[Array[Char]] = grid.map(_.toArray).toArray
