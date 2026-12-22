@@ -1,8 +1,15 @@
+import scala.collection.mutable.Stack
+
 object day9 extends Day:
 
-  useExample = false
+  useExample = true
 
   type Vec = (Int, Int)
+  extension (a: Vec)
+    def +(b: Vec) = (a(0)+b(0), a(1)+b(1))
+    def -(b: Vec) = (a(0)-b(0), a(1)-b(1))
+    def unary_- = (0,0)-a
+
   type Grid = IndexedSeq[IndexedSeq[Char]]
 
   val (up, down, left, right) = ((-1, 0), (1, 0), (0, -1), (0, 1))
@@ -19,6 +26,14 @@ object day9 extends Day:
     down -> Set('-', 'F', '7'),
     left -> Set('|', '7', 'J'),
     right -> Set('|', 'F', 'L'),
+  )
+  val charDirs = Map(
+    '-' -> Seq(left, right),
+    '|' -> Seq(up,   down),
+    'J' -> Seq(up,   left),
+    'L' -> Seq(up,   right),
+    '7' -> Seq(down, left),
+    'F' -> Seq(down, right)
   )
 
   import Conn.*
@@ -50,6 +65,7 @@ object day9 extends Day:
       case 'L' => 11
       case 'J' => 13
 
+
   extension (grid: Grid)
     def conn(r: Int, c: Int)(rOffset: Int, cOffset: Int): Conn =
       val cell = grid.seg(r+rOffset, c+cOffset)
@@ -77,10 +93,6 @@ object day9 extends Day:
     def fixAll =
       Iterator
         .iterate(grid)(_.fixKnownTiles)
-        // .tapEach(line =>
-        //   line.foreach(line => println(line.mkString))
-        //   println()
-        // )
         .sliding(2)
         .collectFirst:
           case Seq(prev, latest) if prev == latest => latest
@@ -98,35 +110,93 @@ object day9 extends Day:
     def coords = for r <- grid.indices; c <- grid.head.indices yield (r, c)
 
     def solve =
-      val startCoord = grid.coords.find((r, c) => grid(r)(c) != '#' && grid(r)(c) != '.').get
-      grid.solveHelper(startCoord, Set(startCoord), grid.unobstructed).get
+      println(grid.map(_.mkString).mkString("\n"))
+      println()
+      val startCoord = grid.coords.find((r, c) => !Set('#', '.').contains(grid(r)(c)) && grid(r)(c) != '.').get
+      grid.solveHelper(startCoord).get
 
-    def solveHelper(at: Vec, seen: Set[Vec], unobstructed: Int): Option[Grid] =
-      // println()
-      // grid.foreach(row => println(row.mkString))
-      // println(grid.unknown)
-      lazy val (row, col) = at
-      lazy val neighbors =
-        for
-          (dr, dc) <- dirs
-          if grid.conn(row, col)(dr, dc).possible
-          (r, c) = (row+dr, col+dc)
-          if !(seen contains (r, c)) && grid.seg(r, c) != '#'
-        yield
-          (r, c)
+    def neighbors(at: Vec): Seq[Vec] =
+      val (row, col) = at
+      for
+        (dr, dc) <- dirs
+        if grid.conn(row, col)(dr, dc).possible
+        (r, c) = (row+dr, col+dc)
+        if grid.seg(r, c) != '#'
+      yield
+        (dr, dc)
 
-      if neighbors.isEmpty && (seen.size+1) == unobstructed then
-        Some(grid.set(row, col)(connsToChar(grid.conns(row, col))))
-      else if neighbors.isEmpty then
-        None
-      else
-        neighbors.iterator.map((r, c) =>
-          val dir = (r-row, c-col)
-          val newChar = connsToChar(grid.conns(row, col).updated(dirIndex(dir), Allow))
-          // assert(newChar != '.' && newChar != '#')
-          grid.set(row, col)(newChar).fixAll.solveHelper((r, c), seen + at, unobstructed)
-        ).collectFirst:
-          case Some(solution) => solution
+    def definedConns(at: Vec): Option[Seq[Vec]] =
+      val (row, col) = at
+      charDirs.get(grid(row)(col))
+    
+    // grab established connections first, or else all the neighbors
+    def possibleConns(at: Vec): Seq[Vec] =
+      grid.definedConns(at).getOrElse(grid.neighbors(at))
+
+    def solveHelper(start: (r: Int, c: Int)): Option[Grid] =
+      var pos: (r: Int, c: Int) = start
+      val startConns = grid.possibleConns(start)
+      val dirStack = Stack(Seq(startConns(0)))
+      val dirGrid: Array[Array[Option[Vec]]] = Array.fill(grid.size, grid.head.size)(None)
+      dirGrid(start.r)(start.c) = Some(-startConns(1))
+
+      def posDir = dirGrid(pos.r)(pos.c)
+      def backtrack(): Unit =
+        val dir = posDir.get
+        dirGrid(pos.r)(pos.c) = None
+        pos -= dir
+        dirStack.pop(): Unit
+
+      def printDirGrid(): Unit =
+        val dirMap = Map(
+          up    -> '^',
+          down  -> 'v',
+          left  -> '<',
+          right -> '>',
+        )
+        for row <- dirGrid do
+          for cell <- row do
+            cell match
+              case Some(dir) => print(dirMap(dir))
+              case None => print(' ')
+          println()
+
+      println(s"unobstructed=$unobstructed")
+      var loop = true
+      while loop do
+        println(s"\npos=$pos, dirStack=$dirStack")
+        printDirGrid()
+        dirStack.pop() match
+          case Seq(dir, rest*) =>
+            println(s"going direction $dir; rest=$rest")
+            dirStack.push(rest)
+            pos += dir
+            posDir match
+              // we have been here before, must be either done or backtrack
+              case Some(_) if pos == start =>
+                println(s"reached the end!")
+                loop = false
+              case Some(_) =>
+                println(s"already been here, but this is not a complete loop, backtracking...")
+                backtrack()
+              case None => // a new tile we have not visited
+                dirGrid(pos.r)(pos.c) = Some(dir)
+                val possibleConns = grid.possibleConns(pos).filter((dr, dc) =>
+                  dirGrid(pos.r+dr)(pos.c+dc).isEmpty
+                )
+                println(s"arrived at a new tile $pos, pushing $possibleConns")
+                dirStack.push(possibleConns)
+          case Seq() =>
+            // no more directions to explore, backtrack
+            println(s"no more directions to try, backtracking...")
+            backtrack()
+      end while
+
+      printDirGrid()
+
+      // now we have all the directions, make the final board
+      val finalGrid: Array[Array[Char]] = grid.map(_.toArray).toArray
+      None
     end solveHelper
     
   end extension
