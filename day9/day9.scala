@@ -68,14 +68,19 @@ object day9 extends Day:
       else
         Cell.all.filter(_.compatible(dirs))
 
+    lazy val isUnknown = dirs.values.exists(_ == Conn.Unknown)
+
     override def toString =
       val u = dirs(Up).toString
       val l = dirs(Left).toString
       val r = dirs(Right).toString
       val d = dirs(Down).toString
-      s""" $u 
-         |$l+$r
-         | $d """.stripMargin
+      val n = possible.size
+      val color = Console.REVERSED
+      val reset = Console.RESET
+      s"""$color $u $reset
+         |$color$l$n$r$reset
+         |$color $d $reset""".stripMargin
 
     lazy val toChar = Cell.cellToChar.getOrElse(this, '.')
     lazy val baseCost: Long = toChar match
@@ -127,12 +132,12 @@ object day9 extends Day:
         (r, c)
 
     lazy val repair =
-      indices.foldLeft(this): (newGrid, at) =>
-        val cell = apply(at)
+      indices.filter(at => apply(at).isUnknown).foldLeft(this): (newGrid, at) =>
+        val cell = newGrid(at)
         val newCell = Dir.all
           .filter(dir => cell(dir) == Conn.Unknown)
           .foldLeft(cell): (acc, dir) =>
-            val other = apply(at+dir.vec)
+            val other = newGrid(at+dir.vec)
             val conn = other(dir.flip)
             if conn != Conn.Unknown then
               acc.incoming(dir.flip, conn)
@@ -150,6 +155,56 @@ object day9 extends Day:
       while newGrid != newGrid.repair do
         newGrid = newGrid.repair
       newGrid
+
+    lazy val minAt = indices.filter(at => apply(at).isUnknown).minByOption(at => apply(at).possible.size)
+    lazy val hasError = grid.flatten.exists(_.possible.size == 0)
+    
+    def neighbors(at: Vec, except: Set[Vec] = Set.empty): Set[Vec] =
+      val cell = apply(at)
+      Dir.iter
+        .filter(dir => cell(dir) == Conn.Exists)
+        .map(dir => at+dir.vec)
+        .filter(pos => !except(pos))
+        .toSet
+
+    def connectedCells(at: Vec): (loop: Boolean, connected: Set[Vec]) =
+      val atNbrs = neighbors(at)
+      if atNbrs.isEmpty then (false, Set(at))
+      else
+        var pos = atNbrs.head
+        var connected = Set(at, pos)
+        var nbrs: Set[Vec] = Set.empty
+        while {
+          nbrs = neighbors(pos, connected)
+          nbrs.nonEmpty
+        } do
+          connected ++= nbrs
+          pos = nbrs.head
+        if connected.size >= 4 && neighbors(pos).contains(at) then
+          (true, connected)
+        else
+          (false, connected)
+
+    lazy val unobstructed: Int = grid.flatten.count(_ != Cell.wall)
+
+    lazy val hasLoops: Boolean =
+      val (result, connected) = indices.foldLeft((false, Set.empty[Vec])):
+        case ((true, seen), _) =>
+          (true, seen)
+        case ((false, seen), pos) if seen(pos) =>
+          (false, seen)
+        case ((false, seen), pos) =>
+          val (loop, connected) = connectedCells(pos)
+          (loop && connected.size < unobstructed, seen ++ connected)
+      result
+
+    def guesses(at: Vec) =
+      apply(at).possible.iterator.map(cell => set(minAt.get, cell).repairAll)
+
+    def fillInSpaces: Iterator[Grid] =
+      minAt match
+        case Some(at) => guesses(at).filter(g => !g.hasError && !g.hasLoops).flatMap(_.fillInSpaces).distinct
+        case None => Iterator.single(this)
 
     lazy val cost: Long =
       indices.map((r, c) =>
@@ -177,7 +232,8 @@ object day9 extends Day:
   override def partOne(lines: IndexedSeq[String]) =
     Grid.parse(lines).repairAll.cost
 
-  override def partTwo(lines: IndexedSeq[String]) = 0L
+  override def partTwo(lines: IndexedSeq[String]) =
+    Grid.parse(lines).repairAll.fillInSpaces.next().cost
 
 end day9
 
