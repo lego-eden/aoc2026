@@ -188,7 +188,7 @@ object day9 extends Day:
     lazy val unobstructed: Int = grid.flatten.count(_ != Cell.wall)
 
     lazy val hasLoops: Boolean =
-      val (result, connected) = indices.foldLeft((false, Set.empty[Vec])):
+      val (result, _) = indices.foldLeft((false, Set.empty[Vec])):
         case ((true, seen), _) =>
           (true, seen)
         case ((false, seen), pos) if seen(pos) =>
