@@ -47,61 +47,35 @@ object day10 extends Day:
       end for
 
     // pos must be valid
-    def successor(pos: Vec, dir: Vec): Vec =
+    def tryMove(pos: Vec, dir: Vec): Vec =
       val newPos = pos + dir
       if apply(newPos) != '#'
       then newPos
       else pos
 
-    def predecessor(pos: Vec, dir: Vec): Vector[Vec] =
-      (
-        Option.when(apply(pos+dir) == '#')(pos)
-        ++ Option.when(apply(pos-dir) != '#')(pos-dir)
-      ).toVector
-
-    def predecessors(positions: Vector[Vec], dir: Vec): Vector[Vector[Vec]] =
-      positions.map(predecessor(_, dir))
-        .foldLeft(Vector(Vector.empty[Vec])): (acc, choices) =>
-          for 
-            posSoFar <- acc
-            pos <- choices
-          yield
-            posSoFar :+ pos
-    
-    lazy val distRobotsBroadcast: Long =
-      import Grid.Origin.*
-      val queue = Queue((robots, Robot), (shelters, Shelter))
-      var seen = Map(
-        robots   -> (0L, Robot),
-        shelters -> (0L, Shelter),
-      )
-      val initialPositions = Map(Robot -> robots, Shelter -> shelters)
-
+    lazy val distRobotsBroadcast =
       boundary[Long]:
-        while true do
-          val (positions, orig) = queue.dequeue()
-          val d = seen(positions)(0)
+        val queue = Queue((robots, 0L))
+        var seen = Set(robots)
+        while queue.nonEmpty do
+          val (positions, d) = queue.dequeue()
+          // pathDebug(d)
+          // Console.in.readLine()
+          if positions.forall(pos => apply(pos) == 'S') then
+            boundary.break(d)
           for
             dir <- dirs
-            candidates = orig match
-              case Robot => Vector(positions.map(successor(_, dir)))
-              case Shelter => predecessors(positions, dir)
-            newPos <- candidates
+            newPos = positions.map(tryMove(_, dir))
+            if !seen(newPos)
           do
-            seen.get(newPos) match
-              case Some((_, `orig`)) => ()
-              case Some((dOther, _)) => boundary.break(d+dOther+1)
-              case None =>
-                queue.enqueue((newPos, orig))
-                seen += newPos -> (d+1, orig)
+            // println(s"adding $newPos")
+            queue.enqueue((newPos, d+1L))
+            seen += newPos
         sys.error("no shelters found")
-    
+
     override def toString = grid.map(_.mkString).mkString("\n")
 
   object Grid:
-  
-    enum Origin:
-      case Robot, Shelter
 
     def parse(lines: IndexedSeq[String]): Grid =
       val (robots, shelters) =
@@ -124,6 +98,5 @@ object day10 extends Day:
     lines.split(_.isEmpty)
       .map(Grid.parse)
       .map(_.distRobotsBroadcast)
-      .product
 
 end day10
