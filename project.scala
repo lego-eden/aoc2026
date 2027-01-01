@@ -2,6 +2,7 @@
 //> using dep com.lihaoyi::os-lib::0.11.10
 //> using dep org.ojalgo:ojalgo:58.2.0
 //> using options -deprecation -Wall
+//> using javaOpt -Xmx40g
 
 import java.nio.file.NoSuchFileException
 
