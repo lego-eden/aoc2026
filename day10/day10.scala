@@ -8,6 +8,8 @@ object day10 extends Day:
   type Vec = (Int, Int)
   extension (a: Vec)
     def +(b: Vec) = (a(0)+b(0), a(1)+b(1))
+    def -(b: Vec) = (a(0)-b(0), a(1)-b(1))
+    def unary_- = (-a(0), -a(1))
 
   val (up, down, left, right) = ((-1, 0), (1, 0), (0, -1), (0, 1))
   val dirs = Vector(up, down, left, right)
@@ -23,7 +25,7 @@ object day10 extends Day:
         else splitHelper(newSegments, rest.tail)
       splitHelper(IndexedSeq.empty, xs)
 
-  class Grid(val grid: Vector[Vector[Char]], val robots: Vector[Vec]):
+  case class Grid(grid: Vector[Vector[Char]], robots: Vector[Vec], shelters: Vector[Vec]):
     def apply(pos: Vec) = grid(pos(0))(pos(1))
 
     lazy val distRobotsToShelter =
@@ -45,126 +47,72 @@ object day10 extends Day:
       end for
 
     // pos must be valid
-    def tryMove(pos: Vec, dir: Vec): Vec =
+    def successor(pos: Vec, dir: Vec): Vec =
       val newPos = pos + dir
       if apply(newPos) != '#'
       then newPos
       else pos
 
-    // lazy val distRobotsBroadcast =
-    //   boundary[Long]:
-    //     val queue = Queue((robots, 0L))
-    //     var seen = Set(robots)
-    //     while queue.nonEmpty do
-    //       val (positions, d) = queue.dequeue()
-    //       // println(s"positions: ${positions.mkString(", ")}\ndist: $d\nseen.size: ${seen.size}")
-    //       if positions.forall(pos => apply(pos) == 'S') then
-    //         boundary.break(d)
-    //       for
-    //         dir <- dirs
-    //         newPos = positions.map(tryMove(_, dir))
-    //         if !seen(newPos)
-    //       do
-    //         // println(s"adding $newPos")
-    //         queue.enqueue((newPos, d+1))
-    //         seen += newPos
-    //     sys.error("no shelters found")
-    
-    def pathDebug(dirs: Vector[Vec]): Unit =
-      val pathColors = Vector(
-        Console.RED,
-        Console.YELLOW,
-        Console.MAGENTA,
-        Console.GREEN,
-        Console.BLUE,
-        Console.CYAN,
-        Console.WHITE,
-        Console.RED + Console.REVERSED,
-        Console.YELLOW + Console.REVERSED,
-        Console.MAGENTA + Console.REVERSED,
-        Console.GREEN + Console.REVERSED,
-        Console.BLUE + Console.REVERSED,
-        Console.CYAN + Console.REVERSED,
-        Console.WHITE + Console.REVERSED,
-      )
-      val reset = Console.RESET
-      val black = Console.BLACK
-      val initial = grid.map(_.map(c => s"$black$c$reset"))
-      println(
-        Vector.fill(robots.size)(dirs).zip(robots)
-        .zip(pathColors)
-        .foldLeft(initial):
-          case (acc, ((path, (robotR, robotC)), col)) =>
-            val positions = path.scanLeft((robotR, robotC)):
-              case (acc, d) => tryMove(acc, d)
-            val dirStrings = path.map: // do not include the final direction because that is the shelter
-              case (-1,  0) => "^"
-              case ( 1,  0) => "v"
-              case ( 0, -1) => "<"
-              case ( 0,  1) => ">"
-              case _ => sys.error("unreachable")
-            val strings = ("@" +: dirStrings).map(s => s"$col$s$reset")
-            positions.zip(strings).foldLeft(acc):
-              case (innerAcc, ((r, c), s)) =>
-                innerAcc.updated(r, innerAcc(r).updated(c, s))
-        .map(_.mkString)
-        .mkString("\n")
-      )
-      println(s"path length: ${dirs.size}\n")
-    end pathDebug
+    def predecessor(pos: Vec, dir: Vec): Vector[Vec] =
+      (
+        Option.when(apply(pos+dir) == '#')(pos)
+        ++ Option.when(apply(pos-dir) != '#')(pos-dir)
+      ).toVector
 
-    // lazy val distRobotsBroadcast =
-    //   boundary[Vector[Vec]]:
-    //     val queue = Queue((robots, Vector.empty[Vec]))
-    //     var seen = Set(robots)
-    //     while queue.nonEmpty do
-    //       val (positions, d) = queue.dequeue()
-    //       // pathDebug(d)
-    //       // Console.in.readLine()
-    //       if positions.forall(pos => apply(pos) == 'S') then
-    //         boundary.break(d)
-    //       for
-    //         dir <- dirs
-    //         newPos = positions.map(tryMove(_, dir))
-    //         if !seen(newPos)
-    //       do
-    //         // println(s"adding $newPos")
-    //         queue.enqueue((newPos, d :+ dir))
-    //         seen += newPos
-    //     sys.error("no shelters found")
+    def predecessors(positions: Vector[Vec], dir: Vec): Vector[Vector[Vec]] =
+      positions.map(predecessor(_, dir))
+        .foldLeft(Vector(Vector.empty[Vec])): (acc, choices) =>
+          for 
+            posSoFar <- acc
+            pos <- choices
+          yield
+            posSoFar :+ pos
     
-    lazy val distRobotsBroadcast =
+    lazy val distRobotsBroadcast: Long =
+      import Grid.Origin.*
+      val queue = Queue((robots, Robot), (shelters, Shelter))
+      var seen = Map(
+        robots   -> (0L, Robot),
+        shelters -> (0L, Shelter),
+      )
+      val initialPositions = Map(Robot -> robots, Shelter -> shelters)
+
       boundary[Long]:
-        val queue = Queue((robots, 0L))
-        var seen = Set(robots)
-        while queue.nonEmpty do
-          val (positions, d) = queue.dequeue()
-          // pathDebug(d)
-          // Console.in.readLine()
-          if positions.forall(pos => apply(pos) == 'S') then
-            boundary.break(d)
+        while true do
+          val (positions, orig) = queue.dequeue()
+          val d = seen(positions)(0)
           for
             dir <- dirs
-            newPos = positions.map(tryMove(_, dir))
-            if !seen(newPos)
+            candidates = orig match
+              case Robot => Vector(positions.map(successor(_, dir)))
+              case Shelter => predecessors(positions, dir)
+            newPos <- candidates
           do
-            // println(s"adding $newPos")
-            queue.enqueue((newPos, d+1L))
-            seen += newPos
+            seen.get(newPos) match
+              case Some((_, `orig`)) => ()
+              case Some((dOther, _)) => boundary.break(d+dOther+1)
+              case None =>
+                queue.enqueue((newPos, orig))
+                seen += newPos -> (d+1, orig)
         sys.error("no shelters found")
-
+    
     override def toString = grid.map(_.mkString).mkString("\n")
 
   object Grid:
+  
+    enum Origin:
+      case Robot, Shelter
+
     def parse(lines: IndexedSeq[String]): Grid =
-      val robots =
+      val (robots, shelters) =
         lines.indices
           .map(r => lines(r).indices.map(c => (r, c)))
           .flatten
-          .foldLeft(Vector.empty[Vec]):
-            case (acc, (r, c)) if lines(r)(c) == '@' => acc :+ (r, c)
+          .foldLeft((Vector.empty[Vec], Vector.empty[Vec])):
+            case ((rbts, shtrs), (r, c)) if lines(r)(c) == '@' => (rbts :+ (r, c), shtrs)
+            case ((rbts, shtrs), (r, c)) if lines(r)(c) == 'S' => (rbts, shtrs :+ (r, c))
             case (acc, _) => acc
-      Grid(lines.map(_.toVector).toVector, robots)
+      Grid(lines.map(_.toVector).toVector, robots, shelters)
 
   override def partOne(lines: IndexedSeq[String]) =
     lines.split(_.isEmpty)
@@ -176,7 +124,6 @@ object day10 extends Day:
     lines.split(_.isEmpty)
       .map(Grid.parse)
       .map(_.distRobotsBroadcast)
-    // val grids = lines.split(_.isEmpty).map(Grid.parse)
-    // grids(1).distRobotsBroadcast
+      .product
 
 end day10
